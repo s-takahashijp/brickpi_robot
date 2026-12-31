@@ -28,7 +28,7 @@
    cd <ワークスペース>
    vcs import --recursive src < src/brickpi_robot/brickpi_driver/dependencies.repos
    rosdep update && rosdep install -i -y --from-paths src/brickpi_robot/brickpi_driver src/brickpi_robot/brickpi_robot_description src/urg_node2
-   colcon build --packages-up-to brickpi_driver
+   colcon build --symlink-install --packages-up-to brickpi_driver
    source install/setup.bash
    ```
 
@@ -40,7 +40,7 @@
 
 5. `/etc/brickpi/robot.conf` のポートとアドレスを確かめ、変えたら `sudo systemctl restart brickpi-agent.service brickpi-robot.service` を実行します。
 
-更新するときは、ビルドし直してから `sudo systemctl restart brickpi-agent.service brickpi-robot.service` を実行します。ワークスペースを移したときや `systemd/` の内容が変わったときは、もう一度 `install_service.sh` を実行します（`robot.conf` は残ります）。
+更新の手順は、リポジトリの [README](../README.md) の「更新のしかた」にあります。ワークスペースを移したときや `systemd/` の内容が変わったときは、もう一度 `install_service.sh` を実行します（`robot.conf` は残ります）。
 取り除くときは `install_service.sh --uninstall` です。
 
 ## 自分のロボットに合わせる

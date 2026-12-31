@@ -11,7 +11,7 @@
 ```bash
 cd <ワークスペース>        # src にこのリポジトリ（brickpi_robot）を置く
 rosdep update && rosdep install --from-paths src/brickpi_robot/brickpi_navigation2 -i -y
-colcon build --packages-select brickpi_navigation2
+colcon build --symlink-install --packages-select brickpi_navigation2
 source install/setup.bash
 ```
 
