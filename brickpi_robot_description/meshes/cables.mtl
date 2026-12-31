@@ -1,0 +1,21 @@
+newmtl nxt_black
+Kd 0.080 0.080 0.080
+Ka 0.2 0.2 0.2
+Ks 0.05 0.05 0.05
+Ns 5
+d 1.0
+
+newmtl ethernet
+Kd 0.250 0.450 0.800
+Ka 0.2 0.2 0.2
+Ks 0.05 0.05 0.05
+Ns 5
+d 1.0
+
+newmtl power_red
+Kd 0.800 0.120 0.100
+Ka 0.2 0.2 0.2
+Ks 0.05 0.05 0.05
+Ns 5
+d 1.0
+

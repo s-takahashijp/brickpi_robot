@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!--
+  ros2_control hardware description for the original BrickPi / BrickPi+ (UART; the plugin is in the brickpi_driver package).
+  (The file and macro keep their old "brickpi3" names; a BrickPi3 board needs the brickpi3_motors plugin.)
+
+  Joint names stay left_wheel_joint / right_wheel_joint; the motor port of each joint is given by the
+  joint parameter "lego_port" (PORT_A .. PORT_D).
+
+  Encoder: 0.5 deg per count -> position/velocity in rad, rad/s. gear_ratio 1.0 = direct drive;
+  use -1.0 for a motor that is mounted mirrored and turns the wrong way.
+  Optional hardware params: timeout_ms, kff, kp, ki, max_pwm (speed loop, see speed_controller.hpp),
+  ksync (keeps the wheels in step, 0 = off, default 1.5, see sync_controller.hpp).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="brickpi3_ros2_control"
+               params="left_joint:=left_wheel_joint right_joint:=right_wheel_joint
+                       left_port:=PORT_C right_port:=PORT_B
+                       left_gear_ratio:=1.0 right_gear_ratio:=1.0
+                       device:=/dev/ttyAMA0">
+    <ros2_control name="BrickPi" type="system">
+      <hardware>
+        <plugin>brickpi_driver/BrickPiMotorsHardware</plugin>
+        <param name="device">${device}</param>
+        <param name="ki">60</param>
+      </hardware>
+      <joint name="${left_joint}">
+        <param name="lego_port">${left_port}</param>
+        <param name="gear_ratio">${left_gear_ratio}</param>
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="${right_joint}">
+        <param name="lego_port">${right_port}</param>
+        <param name="gear_ratio">${right_gear_ratio}</param>
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+    </ros2_control>
+  </xacro:macro>
+</robot>

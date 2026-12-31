@@ -1,0 +1,35 @@
+newmtl Black
+Kd 0.0196 0.0745 0.1137
+Ka 0.2 0.2 0.2
+Ks 0.1 0.1 0.1
+Ns 10
+d 1.000
+
+newmtl Light_Bluish_Gray
+Kd 0.6275 0.6471 0.6627
+Ka 0.2 0.2 0.2
+Ks 0.1 0.1 0.1
+Ns 10
+d 1.000
+
+newmtl Dark_Bluish_Gray
+Kd 0.4235 0.4314 0.4078
+Ka 0.2 0.2 0.2
+Ks 0.1 0.1 0.1
+Ns 10
+d 1.000
+
+newmtl Yellow
+Kd 0.9490 0.8039 0.2157
+Ka 0.2 0.2 0.2
+Ks 0.1 0.1 0.1
+Ns 10
+d 1.000
+
+newmtl Rubber_Black
+Kd 0.1294 0.1294 0.1294
+Ka 0.2 0.2 0.2
+Ks 0.1 0.1 0.1
+Ns 10
+d 1.000
+

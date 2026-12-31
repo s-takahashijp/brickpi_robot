@@ -1,0 +1,109 @@
+<?xml version="1.0"?>
+<!--
+  Hokuyo UST-20LX 2D scanning laser rangefinder.
+
+  Catalogue data: 50 x 50 x 70 mm (W x D x H, sensor only), 130 g,
+  270 deg FOV, 0.25 deg resolution, 0.06-20 m (datasheet 0.02-20 m), 40 Hz (25 ms).
+
+  Visual: meshes/ust_20lx.obj, converted from Hokuyo's UST-10_20LX.STEP (SolidWorks 2015),
+  re-oriented to ROS (x forward = optical window side, z up, origin = bottom centre of the
+  housing). The cable boss sticks out 35 mm behind the housing (-x).
+
+  Frames:
+    <name>_base_link  : bottom centre of the housing (mounting face, 4x M3)
+    <name>_link       : scan origin (optical centre). ROS REP-103: x forward, z up,
+                        scan plane = x-y plane. scan_height (default 0.0495 m) is the
+                        middle of the optical window measured in the STEP model
+                        (window spans 35-64 mm above the base); check it against the
+                        outline drawing if you need better than a few mm.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="hokuyo_ust20lx"
+               params="name parent *origin scan_height:=0.0495 mass:=0.130 use_mesh:=true mesh_base:=package://brickpi_robot_description/meshes
+                       gazebo:=false topic:=scan min_angle:=${-3*pi/4} max_angle:=${3*pi/4}
+                       samples:=1081 min_range:=0.06 max_range:=20.0 update_rate:=40">
+
+    <xacro:property name="w" value="0.050"/>
+    <xacro:property name="d" value="0.050"/>
+    <xacro:property name="h" value="0.070"/>
+
+    <joint name="${name}_base_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child  link="${name}_base_link"/>
+      <xacro:insert_block name="origin"/>
+    </joint>
+
+    <link name="${name}_base_link">
+      <xacro:if value="${use_mesh}">
+        <visual>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry><mesh filename="${mesh_base}/ust_20lx.obj"/></geometry>
+        </visual>
+      </xacro:if>
+      <xacro:unless value="${use_mesh}">
+      <!-- aluminium rear case (lower part) -->
+      <visual>
+        <origin xyz="0 0 ${h*0.25}" rpy="0 0 0"/>
+        <geometry><box size="${d} ${w} ${h*0.5}"/></geometry>
+        <material name="hokuyo_black"/>
+      </visual>
+      <!-- polycarbonate optical window (upper part, slightly narrower) -->
+      <visual>
+        <origin xyz="0 0 ${h*0.75}" rpy="0 0 0"/>
+        <geometry><cylinder radius="${w/2 - 0.002}" length="${h*0.5}"/></geometry>
+        <material name="hokuyo_window"/>
+      </visual>
+      </xacro:unless>
+      <collision>
+        <origin xyz="0 0 ${h/2}" rpy="0 0 0"/>
+        <geometry><box size="${d} ${w} ${h}"/></geometry>
+      </collision>
+      <xacro:inertial_box m="${mass}" x="${d}" y="${w}" z="${h}">
+        <origin xyz="0 0 ${h/2}" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <!-- scan frame at the optical centre -->
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${name}_base_link"/>
+      <child  link="${name}_link"/>
+      <origin xyz="0 0 ${scan_height}" rpy="0 0 0"/>
+    </joint>
+    <link name="${name}_link"/>
+
+    <xacro:if value="${gazebo}">
+      <gazebo reference="${name}_link">
+        <sensor name="${name}" type="gpu_lidar">
+          <pose>0 0 0 0 0 0</pose>
+          <topic>${topic}</topic>
+          <update_rate>${update_rate}</update_rate>
+          <always_on>true</always_on>
+          <visualize>true</visualize>
+          <gz_frame_id>${name}_link</gz_frame_id>
+          <lidar>
+            <scan>
+              <horizontal>
+                <samples>${samples}</samples>
+                <resolution>1</resolution>
+                <min_angle>${min_angle}</min_angle>
+                <max_angle>${max_angle}</max_angle>
+              </horizontal>
+            </scan>
+            <range>
+              <min>${min_range}</min>
+              <max>${max_range}</max>
+              <resolution>0.001</resolution>
+            </range>
+            <noise>
+              <type>gaussian</type>
+              <mean>0.0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+          </lidar>
+        </sensor>
+      </gazebo>
+    </xacro:if>
+
+  </xacro:macro>
+</robot>

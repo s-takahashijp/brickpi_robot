@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Optional: CycloneDDS config for Wi-Fi links where multicast discovery does not work.
+  Use on BOTH machines:  export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+                         export CYCLONEDDS_URI=file:///path/to/cyclonedds.xml
+  Replace the two Peer addresses with the robot's and the laptop's IPs.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces><NetworkInterface autodetermine="true" priority="default" multicast="default"/></Interfaces>
+      <AllowMulticast>spdp</AllowMulticast>
+    </General>
+    <Discovery>
+      <Peers>
+        <Peer address="192.168.0.10"/>   <!-- robot (Raspberry Pi) -->
+        <Peer address="192.168.0.20"/>   <!-- laptop -->
+      </Peers>
+      <ParticipantIndex>auto</ParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

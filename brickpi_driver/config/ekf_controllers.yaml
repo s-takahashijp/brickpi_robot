@@ -1,0 +1,4 @@
+# Added to controllers.yaml when use_ekf is on: the EKF publishes odom -> base_footprint instead.
+diff_drive_controller:
+  ros__parameters:
+    enable_odom_tf: false

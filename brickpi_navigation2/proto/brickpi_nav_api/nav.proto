@@ -1,0 +1,423 @@
+// API between the operator's screen (Flutter) and the navigation server on the PC.
+// Native gRPC on port 5001; gRPC-Web (for browsers) on the HTTP port that also serves the web app.
+//
+// Conventions
+//  - Lengths in metres, angles in radians (counter-clockwise positive), times in seconds.
+//  - All poses are in the "map" frame of the map named next to them, unless a field says otherwise.
+//  - Calls that change something return Ack. ok=false is a normal answer ("not possible now"); `message`
+//    is then a sentence that can be shown to the user as it is. gRPC errors are for broken requests only.
+//  - Browsers cannot send streams, so every call is unary except Subscribe (server stream).
+syntax = "proto3";
+
+package brickpi.nav.v1;
+
+service RobotService {
+  // ---- live view -------------------------------------------------------------------------------
+  // One stream carries everything a screen shows. The first messages are the current status, map,
+  // places and routes; after that only changes are sent. Reconnect when it ends.
+  rpc Subscribe(SubscribeRequest) returns (stream Event);
+  rpc GetStatus(Empty) returns (SystemStatus);
+
+  // The connection to the robot's computer and the programs on it.
+  rpc GetRobotLink(Empty) returns (RobotLink);
+  rpc RestartRobot(Empty) returns (Ack);                    // start the robot's programs, or stop and start them again
+
+  // ---- manual driving --------------------------------------------------------------------------
+  // Send about 10 times a second while the stick is held. The robot stops by itself 0.4 s after the
+  // last call. A Drive call during autonomous navigation cancels the navigation first.
+  rpc Drive(DriveCommand) returns (DriveReply);
+  // Stop now: zero speed and cancel any navigation. Always allowed.
+  rpc Stop(Empty) returns (Ack);
+
+  // ---- mode ------------------------------------------------------------------------------------
+  // Switching takes several seconds; progress is reported in SystemStatus (mode, mode_ready).
+  rpc StartMapping(StartMappingRequest) returns (Ack);      // -> MODE_MAPPING or MODE_REPLAY_MAPPING
+  rpc FinishMapping(FinishMappingRequest) returns (Ack);    // save the map, then -> MODE_IDLE
+  rpc StartNavigation(StartNavigationRequest) returns (Ack);  // -> MODE_NAVIGATION on a saved map
+  rpc GoIdle(Empty) returns (Ack);                          // stop mapping (unsaved) / navigation
+
+  // ---- maps ------------------------------------------------------------------------------------
+  rpc ListMaps(Empty) returns (MapList);
+  rpc GetMap(MapRequest) returns (MapImage);                // a saved map, without furniture
+  rpc RenameMap(RenameMapRequest) returns (Ack);
+  rpc DeleteMap(MapRequest) returns (Ack);
+  rpc SaveMapImage(SaveMapImageRequest) returns (Ack);      // the cleaned-up picture of a saved map
+  rpc RestoreMap(MapRequest) returns (Ack);                 // back to the picture as it was mapped
+
+  // ---- places: furniture, waypoints, charger, no-go areas (stored per map) ---------------------
+  rpc ListPlaces(MapRequest) returns (PlaceList);
+  rpc SavePlace(SavePlaceRequest) returns (SavePlaceReply);  // create (empty id) or update
+  rpc DeletePlace(PlaceRef) returns (Ack);
+
+  // ---- routes: ordered waypoints (stored per map) ----------------------------------------------
+  rpc ListRoutes(MapRequest) returns (RouteList);
+  rpc SaveRoute(SaveRouteRequest) returns (SaveRouteReply);
+  rpc DeleteRoute(RouteRef) returns (Ack);
+
+  // ---- autonomous navigation (MODE_NAVIGATION only) --------------------------------------------
+  rpc SetInitialPose(Pose2D) returns (Ack);                 // "the robot is here" on the map
+  rpc GoTo(GoToRequest) returns (Ack);
+  rpc FollowRoute(FollowRouteRequest) returns (Ack);
+  rpc ReturnToCharger(Empty) returns (Ack);
+  rpc CancelNavigation(Empty) returns (Ack);
+
+  // ---- recordings (rosbag) ---------------------------------------------------------------------
+  rpc ListRecordings(Empty) returns (RecordingList);
+  rpc StartRecording(StartRecordingRequest) returns (Ack);
+  rpc StopRecording(Empty) returns (Ack);
+  rpc DeleteRecording(RecordingRef) returns (Ack);
+}
+
+message Empty {}
+
+message Ack {
+  bool ok = 1;
+  string message = 2;   // shown to the user when ok is false; may be empty when ok is true
+}
+
+message Pose2D {
+  double x = 1;
+  double y = 2;
+  double yaw = 3;
+}
+
+// ================================= status and events =============================================
+
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_IDLE = 1;             // drivers only; manual driving is possible
+  MODE_MAPPING = 2;          // building a map from the live robot
+  MODE_REPLAY_MAPPING = 3;   // building a map from a recording; the robot is not used
+  MODE_NAVIGATION = 4;       // localising and navigating on a saved map
+}
+
+message SystemStatus {
+  Mode mode = 1;
+  bool mode_ready = 2;        // false while the programs of this mode are starting or stopping
+  string mode_detail = 3;     // short progress text, e.g. which program is starting
+  bool robot_online = 4;      // sensor data from the robot arrived within the last second
+  string active_map = 5;      // MODE_NAVIGATION: the map in use. MODE_*MAPPING: empty
+  bool localized = 6;         // MODE_NAVIGATION: the position on the map is known
+  RecordingStatus recording = 7;
+  ReplayStatus replay = 8;    // MODE_REPLAY_MAPPING only
+  RobotInfo robot = 9;
+  double scan_rate = 10;      // lidar messages per second reaching the PC (40 = all of them)
+  double link_delay = 11;     // how much later than usual the robot's newest data arrives, seconds
+                              // (0 = as quick as this link gets; the clocks of PC and robot play no part)
+  // What is wrong right now and the user can do something about, one sentence each, e.g. a sensor
+  // that delivers nothing. Empty when all is well. Meant to stay on every screen while it lasts.
+  repeated string warnings = 12;
+}
+
+message RobotInfo {
+  double length = 1;          // outline for drawing; the origin is the centre between the wheels
+  double width = 2;
+  double origin_to_front = 3;
+  double max_linear = 4;      // m/s at full stick and speed_scale 1
+  double max_angular = 5;     // rad/s
+}
+
+message RecordingStatus {
+  bool active = 1;
+  string name = 2;
+  double duration = 3;
+  uint64 size_bytes = 4;
+}
+
+message ReplayStatus {
+  string recording = 1;
+  double position = 2;        // seconds from the start
+  double duration = 3;
+  bool finished = 4;          // the recording has been played to its end; the map can be saved
+}
+
+// How far the connection to the robot reaches, step by step, for a "connect / reconnect" panel.
+message RobotLink {
+  enum Programs {
+    PROGRAMS_UNSPECIFIED = 0;   // not known (the robot's computer does not answer)
+    PROGRAMS_RUNNING = 1;
+    PROGRAMS_STARTING = 2;
+    PROGRAMS_STOPPED = 3;
+    PROGRAMS_FAILED = 4;
+  }
+  string address = 1;           // the robot's network address as this server was started with
+  bool reachable = 2;           // the robot's computer answers on the network
+  Programs programs = 3;        // the drivers on the robot (started by themselves when it is switched on)
+  bool data_arriving = 4;       // sensor data reaches this server (SystemStatus.robot_online)
+  bool motor_board = 5;         // seen on the robot: the motor board answers
+  bool lidar_front = 6;         //                    the lidars answer on their network
+  bool lidar_rear = 7;
+  bool imu = 8;                 //                    the IMU is connected
+  // One or two sentences for the user: what is wrong and what to do (empty when everything works).
+  string advice = 9;
+  bool can_restart = 10;        // RestartRobot can be tried now
+  string restart_blocked = 11;
+  // What pressing the button would do now, in words for the user (empty: not known).
+  string restart_plan = 12;  // why not, when can_restart is false
+}
+
+message SubscribeRequest {
+  double scan_rate = 1;       // lidar events per second wanted, 0 = default (5)
+  double pose_rate = 2;       // pose events per second wanted, 0 = default (10)
+}
+
+message Event {
+  oneof kind {
+    SystemStatus status = 1;  // about once a second and on every change
+    RobotPose pose = 2;
+    Scan scan = 3;
+    MapImage map = 4;         // on start, and whenever the shown map changes (about 1 Hz while mapping)
+    NavStatus nav = 5;        // on every change, and once a second while moving
+    PlaceList places = 6;     // on start, and whenever places of the shown map change
+    RouteList routes = 7;
+    Notice notice = 8;        // something the user should read now
+  }
+}
+
+message RobotPose {
+  bool valid = 1;             // false: position on the map unknown, `pose` is meaningless
+  Pose2D pose = 2;
+  double linear = 3;          // current speed, m/s
+  double angular = 4;         // rad/s
+}
+
+message Scan {
+  // Lidar points as x0,y0,x1,y1,... in the map frame (same frame as RobotPose), both lidars together,
+  // thinned out. Empty while the position is unknown.
+  repeated float xy = 1 [packed = true];
+}
+
+message MapImage {
+  string name = 1;            // saved map name; empty for the map being built
+  uint32 width = 2;           // pixels
+  uint32 height = 3;
+  double resolution = 4;      // metres per pixel
+  // Map coordinates of the lower-left corner of the lower-left pixel. The image is stored top row
+  // first, so pixel (col, row) covers x = origin_x + col*resolution, y = origin_y + (height-1-row)*resolution.
+  double origin_x = 5;
+  double origin_y = 6;
+  // 8-bit greyscale PNG: 0 = wall/obstacle, 254 = free floor, 205 = not seen yet; values in between
+  // are "probably occupied" (darker = more likely).
+  bytes png = 7;
+  uint64 revision = 8;        // increases with every change
+  bool building = 9;          // true while the map is still growing
+}
+
+enum NavState {
+  NAV_STATE_UNSPECIFIED = 0;
+  NAV_IDLE = 1;
+  NAV_MOVING = 2;
+  NAV_WAITING = 3;            // pausing at a waypoint of a route
+  NAV_SUCCEEDED = 4;
+  NAV_FAILED = 5;
+  NAV_CANCELED = 6;
+}
+
+message NavStatus {
+  NavState state = 1;
+  string task = 2;            // what is being done, for display: "ソファへ移動", "巡回: 見回り 2/5" ...
+  Pose2D goal = 3;            // current target (valid when moving)
+  bool has_goal = 4;
+  repeated float path_xy = 5 [packed = true];   // planned path x0,y0,x1,y1,... (may be empty)
+  double distance_remaining = 6;
+  uint32 waypoint_index = 7;  // routes: 0-based index of the waypoint being approached
+  uint32 waypoint_count = 8;
+  string message = 9;         // reason when NAV_FAILED
+  string target_place_id = 10;
+}
+
+message Notice {
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    INFO = 1;
+    WARNING = 2;
+    ERROR = 3;
+  }
+  Level level = 1;
+  string text = 2;
+}
+
+// ================================= manual driving ================================================
+
+message DriveCommand {
+  double linear = 1;          // stick, -1 (back) .. 1 (forward)
+  double angular = 2;         // stick, -1 (turn right) .. 1 (turn left)
+  double speed_scale = 3;     // 0..1 speed limit chosen by the user; 0 = default (0.5)
+}
+
+message DriveReply {
+  bool accepted = 1;
+  string message = 2;         // why not, when accepted is false
+  double linear = 3;          // commanded speed, m/s
+  double angular = 4;         // rad/s
+}
+
+// ================================= mapping =======================================================
+
+message StartMappingRequest {
+  string recording = 1;       // empty: map with the live robot. Otherwise: replay this recording
+  double replay_rate = 2;     // recordings: playback speed, 0 = default (1.0)
+}
+
+message FinishMappingRequest {
+  string map_name = 1;        // must not exist yet
+}
+
+message StartNavigationRequest {
+  string map_name = 1;
+}
+
+// ================================= maps ==========================================================
+
+message MapRequest {
+  string map_name = 1;
+}
+
+message RenameMapRequest {
+  string map_name = 1;
+  string new_name = 2;
+}
+
+message MapInfo {
+  string name = 1;
+  int64 created = 2;          // unix seconds
+  uint32 width = 3;
+  uint32 height = 4;
+  double resolution = 5;
+  uint32 place_count = 6;
+  uint32 route_count = 7;
+  bytes thumbnail_png = 8;    // small greyscale preview, same pixel values as MapImage
+  bool edited = 9;            // the picture was cleaned up by hand; RestoreMap brings the original back
+}
+
+// The picture of a saved map after cleaning it up on the screen (removing specks, drawing walls).
+// Size and placement stay as they are; only the cells change.
+message SaveMapImageRequest {
+  string map_name = 1;
+  uint32 width = 2;           // must be the map's own size
+  uint32 height = 3;
+  // One byte per pixel, top row first, with the grey values of MapImage: 0 = wall, 254 = free floor,
+  // 205 = not seen. Other values are refused.
+  bytes grey = 4;
+}
+
+message MapList {
+  repeated MapInfo maps = 1;
+}
+
+// ================================= places ========================================================
+
+enum PlaceKind {
+  PLACE_KIND_UNSPECIFIED = 0;
+  PLACE_WAYPOINT = 1;         // a spot the robot can be sent to; no size
+  PLACE_FURNITURE = 2;        // a rectangle that the robot must drive around; can also be a destination
+  PLACE_CHARGER = 3;          // the charging station; at most one per map
+  PLACE_NO_GO = 4;            // a rectangle the robot must not enter; never a destination
+}
+
+message Place {
+  string id = 1;              // set by the server
+  string name = 2;
+  PlaceKind kind = 3;
+  // WAYPOINT: where the robot stops and which way it faces.
+  // FURNITURE / NO_GO: centre of the rectangle; yaw = direction its front faces.
+  // CHARGER: where the robot stands while charging; yaw = robot heading when docked.
+  Pose2D pose = 4;
+  double size_x = 5;          // rectangle size along its own front direction (depth)
+  double size_y = 6;          // rectangle size across (width)
+  string icon = 7;            // FURNITURE: "sofa" "table" "bed" "shelf" "chair" "tv" "desk" "plant" "other"
+  // FURNITURE: where the robot stops when sent to it. When has_approach is false the server uses the
+  // point in front of the furniture, facing it.
+  bool has_approach = 8;
+  Pose2D approach = 9;
+}
+
+message PlaceList {
+  string map_name = 1;
+  repeated Place places = 2;
+}
+
+message SavePlaceRequest {
+  string map_name = 1;
+  Place place = 2;
+}
+
+message SavePlaceReply {
+  Ack ack = 1;
+  Place place = 2;            // as stored (with id)
+}
+
+message PlaceRef {
+  string map_name = 1;
+  string place_id = 2;
+}
+
+// ================================= routes ========================================================
+
+message RouteStop {
+  string place_id = 1;        // a WAYPOINT, FURNITURE or CHARGER of the same map
+  double wait = 2;            // pause after arriving, seconds
+}
+
+message Route {
+  string id = 1;              // set by the server
+  string name = 2;
+  repeated RouteStop stops = 3;
+}
+
+message RouteList {
+  string map_name = 1;
+  repeated Route routes = 2;
+}
+
+message SaveRouteRequest {
+  string map_name = 1;
+  Route route = 2;
+}
+
+message SaveRouteReply {
+  Ack ack = 1;
+  Route route = 2;
+}
+
+message RouteRef {
+  string map_name = 1;
+  string route_id = 2;
+}
+
+// ================================= navigation ====================================================
+
+message GoToRequest {
+  oneof target {
+    string place_id = 1;
+    Pose2D pose = 2;          // a point tapped on the map
+  }
+  bool ignore_yaw = 3;        // pose target: any final heading is fine
+}
+
+message FollowRouteRequest {
+  string route_id = 1;
+  bool loop = 2;              // start again from the first stop until cancelled
+}
+
+// ================================= recordings ====================================================
+
+message RecordingInfo {
+  string name = 1;
+  int64 started = 2;          // unix seconds
+  double duration = 3;
+  uint64 size_bytes = 4;
+  bool active = 5;            // being recorded now
+}
+
+message RecordingList {
+  repeated RecordingInfo recordings = 1;
+}
+
+message StartRecordingRequest {
+  string name = 1;            // empty: the server names it by date and time
+}
+
+message RecordingRef {
+  string name = 1;
+}

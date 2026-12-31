@@ -1,0 +1,236 @@
+<?xml version="1.0"?>
+<!--
+  LEGO NXT differential-drive chassis (from BrickPi_Navigation.io).
+
+  Dimensions were converted from the Studio model: 1 LDU = 0.4 mm.
+  ROS frame convention: x forward (drive-wheel end), y left, z up.
+  base_footprint sits on the ground directly below the drive axle centre.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===== Chassis parameters (m, kg) ===== -->
+  <xacro:property name="wheel_radius"      value="0.028"/>   <!-- Tire 56 x 26 balloon -->
+  <xacro:property name="wheel_width"       value="0.026"/>
+  <xacro:property name="wheel_separation"  value="0.1496"/>  <!-- centre to centre -->
+  <xacro:property name="wheel_mass"        value="0.030"/>   <!-- tire + rim + hub -->
+
+  <!-- NXT motor pair + Technic frame, modelled as one box -->
+  <xacro:property name="chassis_length"    value="0.108"/>   <!-- x -->
+  <xacro:property name="chassis_width"     value="0.136"/>   <!-- y -->
+  <xacro:property name="chassis_height"    value="0.045"/>   <!-- z -->
+  <xacro:property name="chassis_x_offset"  value="-0.042"/>  <!-- centre of box w.r.t. axle -->
+  <xacro:property name="chassis_z_bottom"  value="0.016"/>   <!-- ground clearance -->
+  <xacro:property name="chassis_mass"      value="0.300"/>   <!-- 2 motors (80 g each) + frame -->
+
+  <!-- Technic deck (5x11 + 5x7 frames + 13-hole bumpers) on top of the motors -->
+  <xacro:property name="deck_length"       value="0.192"/>
+  <xacro:property name="deck_width"        value="0.096"/>
+  <xacro:property name="deck_thickness"    value="0.008"/>
+  <xacro:property name="deck_x_offset"     value="-0.060"/>
+  <xacro:property name="deck_z_bottom"     value="0.064"/>
+  <xacro:property name="deck_mass"         value="0.080"/>
+  <xacro:property name="deck_top"          value="${deck_z_bottom + deck_thickness}"/>  <!-- 0.072 -->
+
+  <!-- Rear caster (single small wheel on a swivel) -->
+  <xacro:property name="caster_x"          value="-0.120"/>  <!-- swivel axis, behind the drive axle -->
+  <xacro:property name="caster_swivel_z"   value="0.000"/>   <!-- caster mesh origin: ground level under the axis -->
+  <xacro:property name="caster_trail"      value="0.016"/>   <!-- wheel centre behind swivel axis -->
+  <xacro:property name="caster_wheel_z"    value="0.009"/>   <!-- wheel centre height (nxt_caster submodel) -->
+  <xacro:property name="caster_wheel_radius" value="0.012"/>
+  <xacro:property name="caster_wheel_width"  value="0.010"/>
+
+  <!-- Visual meshes converted from the Studio model (scripts/ldraw2mesh.py); set use_meshes:=false for primitives.
+       mesh_dir comes from the top-level 'mesh_base' (package:// or http://). -->
+  <xacro:property name="mesh_dir" value="${mesh_base}"/>
+
+  <!-- NXT motor body, for visuals only -->
+  <xacro:property name="motor_y"           value="0.050"/>   <!-- lateral offset of each motor centre -->
+  <xacro:property name="motor_z"           value="0.036"/>
+
+  <!-- NXT motor body visual (round housing + square front block) -->
+  <xacro:macro name="nxt_motor_visual" params="side">
+    <visual>
+      <origin xyz="-0.005 ${side*motor_y} ${motor_z}" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="0.023" length="0.070"/></geometry>
+      <material name="lego_white"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.070 ${side*motor_y} ${motor_z + 0.003}" rpy="0 0 0"/>
+      <geometry><box size="0.050 0.040 0.052"/></geometry>
+      <material name="lego_light_gray"/>
+    </visual>
+  </xacro:macro>
+
+  <!-- Drive-wheel joints are left_wheel_joint / right_wheel_joint. The mapping to BrickPi3 motor ports
+       is done in brickpi3_ros2_control.xacro (joint parameter "lego_port"). -->
+  <xacro:macro name="lego_base" params="prefix:='' use_meshes:=true">
+
+    <!-- ===== base_footprint / base_link ===== -->
+    <link name="${prefix}base_footprint"/>
+
+    <joint name="${prefix}base_footprint_joint" type="fixed">
+      <parent link="${prefix}base_footprint"/>
+      <child  link="${prefix}base_link"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+    <link name="${prefix}base_link">
+      <xacro:if value="${use_meshes}">
+        <visual>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry><mesh filename="${mesh_dir}/base.obj"/></geometry>
+        </visual>
+      </xacro:if>
+      <xacro:unless value="${use_meshes}">
+      <!-- NXT motors: round rear housing + square front block, both sides -->
+      <xacro:nxt_motor_visual side="1"/>
+      <xacro:nxt_motor_visual side="-1"/>
+
+      <!-- Technic frame between/under the motors -->
+      <visual>
+        <origin xyz="${chassis_x_offset} 0 ${chassis_z_bottom + 0.010}" rpy="0 0 0"/>
+        <geometry><box size="${chassis_length} 0.060 0.020"/></geometry>
+        <material name="lego_light_gray"/>
+      </visual>
+
+      <!-- Deck -->
+      <visual>
+        <origin xyz="${deck_x_offset} 0 ${deck_z_bottom + deck_thickness/2}" rpy="0 0 0"/>
+        <geometry><box size="${deck_length - 0.016} ${deck_width - 0.040} ${deck_thickness}"/></geometry>
+        <material name="lego_light_gray"/>
+      </visual>
+      <!-- Black bumpers, front and rear -->
+      <visual>
+        <origin xyz="${deck_x_offset + deck_length/2 - 0.004} 0 ${deck_z_bottom + deck_thickness/2}" rpy="0 0 0"/>
+        <geometry><box size="0.008 0.104 ${deck_thickness}"/></geometry>
+        <material name="lego_black"/>
+      </visual>
+      <visual>
+        <origin xyz="${deck_x_offset - deck_length/2 + 0.004} 0 ${deck_z_bottom + deck_thickness/2}" rpy="0 0 0"/>
+        <geometry><box size="0.008 0.104 ${deck_thickness}"/></geometry>
+        <material name="lego_black"/>
+      </visual>
+
+      </xacro:unless>
+
+      <!-- Collision: one box for motors+frame, one for the deck -->
+      <collision>
+        <origin xyz="${chassis_x_offset} 0 ${chassis_z_bottom + chassis_height/2}" rpy="0 0 0"/>
+        <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="${deck_x_offset} 0 ${deck_z_bottom + deck_thickness/2}" rpy="0 0 0"/>
+        <geometry><box size="${deck_length} ${deck_width + 0.008} ${deck_thickness}"/></geometry>
+      </collision>
+
+      <xacro:inertial_box m="${chassis_mass + deck_mass}"
+                          x="${deck_length}" y="${chassis_width}" z="${deck_top - chassis_z_bottom}">
+        <origin xyz="${chassis_x_offset} 0 ${(chassis_z_bottom + deck_top)/2}" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <!-- ===== Drive wheels ===== -->
+    <xacro:macro name="drive_wheel" params="name side">
+      <link name="${prefix}${name}_wheel_link">
+        <xacro:if value="${use_meshes}">
+          <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry><mesh filename="${mesh_dir}/${name}_wheel.obj"/></geometry>
+          </visual>
+        </xacro:if>
+        <xacro:unless value="${use_meshes}">
+        <visual>
+          <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+          <material name="lego_black"/>
+        </visual>
+        <!-- light-grey rim -->
+        <visual>
+          <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="0.018" length="${wheel_width + 0.001}"/></geometry>
+          <material name="lego_light_gray"/>
+        </visual>
+        <!-- orange NXT hub on the inner side -->
+        <visual>
+          <origin xyz="0 ${-side*(wheel_width/2 + 0.006)} 0" rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="0.012" length="0.012"/></geometry>
+          <material name="lego_orange"/>
+        </visual>
+        </xacro:unless>
+        <collision>
+          <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        </collision>
+        <xacro:inertial_cylinder m="${wheel_mass}" r="${wheel_radius}" l="${wheel_width}">
+          <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        </xacro:inertial_cylinder>
+      </link>
+
+      <joint name="${prefix}${name}_wheel_joint" type="continuous">
+        <parent link="${prefix}base_link"/>
+        <child  link="${prefix}${name}_wheel_link"/>
+        <origin xyz="0 ${side*wheel_separation/2} ${wheel_radius}" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <dynamics damping="0.001" friction="0.0"/>
+      </joint>
+    </xacro:macro>
+
+    <xacro:drive_wheel name="left"  side="1"/>
+    <xacro:drive_wheel name="right" side="-1"/>
+
+    <!-- ===== Rear caster ===== -->
+    <link name="${prefix}caster_swivel_link">
+      <xacro:if value="${use_meshes}">
+        <!-- whole nxt_caster submodel (fork + wheel); the wheel link below carries only the collision -->
+        <visual>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry><mesh filename="${mesh_dir}/caster.obj"/></geometry>
+        </visual>
+      </xacro:if>
+      <xacro:unless value="${use_meshes}">
+      <visual>
+        <origin xyz="${-caster_trail/2} 0 0.030" rpy="0 0 0"/>
+        <geometry><box size="${caster_trail + 0.016} 0.016 0.040"/></geometry>
+        <material name="lego_dark_gray"/>
+      </visual>
+      </xacro:unless>
+      <xacro:inertial_box m="0.030" x="0.056" y="0.055" z="0.055">
+        <origin xyz="0 0 0.027" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <joint name="${prefix}caster_swivel_joint" type="continuous">
+      <parent link="${prefix}base_link"/>
+      <child  link="${prefix}caster_swivel_link"/>
+      <origin xyz="${caster_x} 0 ${caster_swivel_z}" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.0005"/>
+    </joint>
+
+    <link name="${prefix}caster_wheel_link">
+      <xacro:unless value="${use_meshes}">
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${caster_wheel_radius}" length="${caster_wheel_width}"/></geometry>
+        <material name="lego_black"/>
+      </visual>
+      </xacro:unless>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><sphere radius="${caster_wheel_radius}"/></geometry>
+      </collision>
+      <xacro:inertial_cylinder m="0.008" r="${caster_wheel_radius}" l="${caster_wheel_width}">
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+      </xacro:inertial_cylinder>
+    </link>
+
+    <joint name="${prefix}caster_wheel_joint" type="continuous">
+      <parent link="${prefix}caster_swivel_link"/>
+      <child  link="${prefix}caster_wheel_link"/>
+      <origin xyz="${-caster_trail} 0 ${caster_wheel_z}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.0005"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

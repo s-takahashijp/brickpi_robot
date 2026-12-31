@@ -1,0 +1,156 @@
+<?xml version="1.0"?>
+<!--
+  Electronics tower: two storeys of 2 mm acrylic plates on 50 mm corner standoffs.
+
+      ┌──────────────┐  2F ceiling (2 mm acrylic)
+      │ RPi+BrickPi3 │  2F: Raspberry Pi + BrickPi3 HAT stack, ELECOM 3-port Ethernet hub
+      ├──────────────┤  2F floor = 1F ceiling (2 mm)
+      │ 8 x AA box   │  1F: battery box (4 cells x 2 tiers, ~58 x 62 x 32 mm)
+      └──────────────┘  1F floor (2 mm), sits on the LEGO deck
+  Standoffs: 4 corners, hexagonal (across-flats standoff_af), 50 mm each storey.  Total height = 2 + 50 + 2 + 50 + 2 = 106 mm.
+
+  Frames:
+    tower_link      : centre of the 1F floor plate's bottom face (= mounting point on the deck)
+    battery_link    : bottom centre of the battery box
+    brickpi_link    : bottom centre of the RPi/BrickPi3 stack (2F floor)
+    ethub_link      : bottom centre of the Ethernet hub (2F floor)
+
+  All sizes are parameters; the defaults are estimates - measure the real tower and override
+  them from the top-level xacro.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="brickpi_tower"
+               params="parent *origin mesh_base:=package://brickpi_robot_description/meshes
+                       plate_x:=0.110 plate_y:=0.100 plate_t:=0.002 plate_mass:=0.025
+                       standoff_h:=0.050 standoff_af:=0.005 standoff_inset:=0.006 standoff_mass:=0.005
+                       battery_x:=0.058 battery_y:=0.062 battery_z:=0.032 battery_mass:=0.250
+                       battery_offset_x:=0.0 battery_offset_y:=0.0
+                       rpi_x:=0.085 rpi_y:=0.056 rpi_z:=0.032 rpi_mass:=0.090
+                       rpi_offset_x:=0.0 rpi_offset_y:=0.016
+                       hub_x:=0.055 hub_y:=0.038 hub_z:=0.016 hub_mass:=0.030
+                       hub_offset_x:=0.0 hub_offset_y:=-0.028">
+
+    <xacro:property name="floor1_top" value="${plate_t}"/>
+    <xacro:property name="floor2_top" value="${2*plate_t + standoff_h}"/>
+    <xacro:property name="roof_top"   value="${3*plate_t + 2*standoff_h}"/>
+
+    <joint name="tower_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child  link="tower_link"/>
+      <xacro:insert_block name="origin"/>
+    </joint>
+
+    <!-- one acrylic plate: visual + collision, z0 = bottom face -->
+    <xacro:macro name="acrylic_plate" params="z0">
+      <visual>
+        <origin xyz="0 0 ${z0 + plate_t/2}" rpy="0 0 0"/>
+        <geometry><box size="${plate_x} ${plate_y} ${plate_t}"/></geometry>
+        <material name="acrylic_clear"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${z0 + plate_t/2}" rpy="0 0 0"/>
+        <geometry><box size="${plate_x} ${plate_y} ${plate_t}"/></geometry>
+      </collision>
+    </xacro:macro>
+
+    <!-- one storey of four corner standoffs, z0 = bottom -->
+    <xacro:macro name="standoffs" params="z0">
+      <xacro:macro name="standoff" params="sx sy">
+        <visual>
+          <origin xyz="${sx*(plate_x/2 - standoff_inset)} ${sy*(plate_y/2 - standoff_inset)} ${z0 + standoff_h/2}" rpy="0 0 0"/>
+          <!-- hexagonal M3 standoff: unit hex prism scaled to across-flats x height -->
+          <geometry><mesh filename="${mesh_base}/hex_standoff_unit.obj"
+                          scale="${standoff_af} ${standoff_af} ${standoff_h}"/></geometry>
+          <material name="standoff_brass"/>
+        </visual>
+      </xacro:macro>
+      <xacro:standoff sx="1"  sy="1"/>
+      <xacro:standoff sx="1"  sy="-1"/>
+      <xacro:standoff sx="-1" sy="1"/>
+      <xacro:standoff sx="-1" sy="-1"/>
+    </xacro:macro>
+
+    <link name="tower_link">
+      <xacro:acrylic_plate z0="0"/>
+      <xacro:standoffs z0="${floor1_top}"/>
+      <xacro:acrylic_plate z0="${floor1_top + standoff_h}"/>
+      <xacro:standoffs z0="${floor2_top}"/>
+      <xacro:acrylic_plate z0="${floor2_top + standoff_h}"/>
+      <xacro:inertial_box m="${3*plate_mass + 8*standoff_mass}" x="${plate_x}" y="${plate_y}" z="${roof_top}">
+        <origin xyz="0 0 ${roof_top/2}" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <!-- 1F: 8 x AA battery box -->
+    <joint name="battery_joint" type="fixed">
+      <parent link="tower_link"/>
+      <child  link="battery_link"/>
+      <origin xyz="${battery_offset_x} ${battery_offset_y} ${floor1_top}" rpy="0 0 0"/>
+    </joint>
+    <link name="battery_link">
+      <visual>
+        <origin xyz="0 0 ${battery_z/2}" rpy="0 0 0"/>
+        <geometry><box size="${battery_x} ${battery_y} ${battery_z}"/></geometry>
+        <material name="lego_black"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${battery_z/2}" rpy="0 0 0"/>
+        <geometry><box size="${battery_x} ${battery_y} ${battery_z}"/></geometry>
+      </collision>
+      <xacro:inertial_box m="${battery_mass}" x="${battery_x}" y="${battery_y}" z="${battery_z}">
+        <origin xyz="0 0 ${battery_z/2}" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <!-- 2F: Raspberry Pi + BrickPi3 HAT stack -->
+    <joint name="brickpi_joint" type="fixed">
+      <parent link="tower_link"/>
+      <child  link="brickpi_link"/>
+      <origin xyz="${rpi_offset_x} ${rpi_offset_y} ${floor2_top}" rpy="0 0 0"/>
+    </joint>
+    <link name="brickpi_link">
+      <!-- RPi board (bottom) -->
+      <visual>
+        <origin xyz="0 0 ${0.004}" rpy="0 0 0"/>
+        <geometry><box size="${rpi_x} ${rpi_y} 0.008"/></geometry>
+        <material name="pcb_green"/>
+      </visual>
+      <!-- BrickPi3 HAT (top), with a gap for the header -->
+      <visual>
+        <origin xyz="0 0 ${rpi_z - 0.004}" rpy="0 0 0"/>
+        <geometry><box size="${rpi_x} ${rpi_y} 0.008"/></geometry>
+        <material name="pcb_blue"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${rpi_z/2}" rpy="0 0 0"/>
+        <geometry><box size="${rpi_x} ${rpi_y} ${rpi_z}"/></geometry>
+      </collision>
+      <xacro:inertial_box m="${rpi_mass}" x="${rpi_x}" y="${rpi_y}" z="${rpi_z}">
+        <origin xyz="0 0 ${rpi_z/2}" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <!-- 2F: ELECOM 3-port Ethernet hub -->
+    <joint name="ethub_joint" type="fixed">
+      <parent link="tower_link"/>
+      <child  link="ethub_link"/>
+      <origin xyz="${hub_offset_x} ${hub_offset_y} ${floor2_top}" rpy="0 0 0"/>
+    </joint>
+    <link name="ethub_link">
+      <visual>
+        <origin xyz="0 0 ${hub_z/2}" rpy="0 0 0"/>
+        <geometry><box size="${hub_x} ${hub_y} ${hub_z}"/></geometry>
+        <material name="hub_white"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${hub_z/2}" rpy="0 0 0"/>
+        <geometry><box size="${hub_x} ${hub_y} ${hub_z}"/></geometry>
+      </collision>
+      <xacro:inertial_box m="${hub_mass}" x="${hub_x}" y="${hub_y}" z="${hub_z}">
+        <origin xyz="0 0 ${hub_z/2}" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+  </xacro:macro>
+</robot>

@@ -1,0 +1,29 @@
+#!/bin/bash
+# Run as root before the robot programs start (brickpi-robot.service).
+# 1. Waits a little for the clock to be set from the network (the Pi has no clock of its own; a clock
+#    that jumps while the programs run confuses them). Goes on without it after 30 s.
+# 2. The IMU (RT-USB-9AXIS-00) is not recognised on its USB port when the Pi is switched on. Switching
+#    the USB ports off and on again brings it up as /dev/ttyACM0.
+imu="${BRICKPI_IMU_DEVICE:-/dev/serial/by-id/usb-RT_CORPORATION_RT-USB-9AXIS-00_9AXIS-00-if00}"
+for _ in $(seq 30); do
+  [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] && break
+  sleep 1
+done
+for _ in $(seq 5); do [ -e "$imu" ] && exit 0; sleep 1; done
+if [ "${BRICKPI_USB_RESET:-yes}" != yes ]; then
+  echo "IMU not found on USB; starting without it (BRICKPI_USB_RESET=no)" >&2
+  exit 0
+fi
+# the ports of the Raspberry Pi 4; on another model these files do not exist and nothing is switched
+for attempt in 1 2 3; do
+  for f in /sys/bus/usb/devices/1-1:1.0/1-1-port*/disable /sys/bus/usb/devices/2-0:1.0/usb2-port*/disable; do
+    [ -e "$f" ] && echo 1 > "$f"
+  done
+  sleep 1
+  for f in /sys/bus/usb/devices/1-1:1.0/1-1-port*/disable /sys/bus/usb/devices/2-0:1.0/usb2-port*/disable; do
+    [ -e "$f" ] && echo 0 > "$f"
+  done
+  for _ in $(seq 8); do [ -e "$imu" ] && { echo "IMU found after switching the USB ports off and on ($attempt)"; exit 0; }; sleep 1; done
+done
+echo "IMU not found on USB; starting without it (it is connected when it appears)" >&2
+exit 0

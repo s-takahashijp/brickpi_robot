@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>接続テスト</title>
+<style>body{font:15px/1.6 sans-serif;margin:24px;max-width:760px}pre{background:#f2f2f5;padding:12px;white-space:pre-wrap;font-size:14px}</style></head>
+<body><h2>接続テスト</h2><p>終わるまで約 20 秒かかります。「テスト終了」と出たら、この画面を見せてください。</p><pre id="out"></pre>
+<script>
+const out = document.getElementById('out'), log = t => { out.textContent += t + '\n'; };
+const S = '/brickpi.nav.v1.RobotService/', empty = new Uint8Array(5), H = {'content-type': 'application/grpc-web+proto', 'x-grpc-web': '1'};
+const ms = t => (performance.now() - t).toFixed(0) + ' ms';
+async function unary() {
+  const t = performance.now();
+  try { const r = await fetch(S + 'GetStatus', {method: 'POST', headers: H, body: empty}); const b = await r.arrayBuffer();
+    log('1. 一回だけの返事 (GetStatus): 成功 ' + r.status + ', ' + b.byteLength + ' バイト, ' + ms(t)); }
+  catch (e) { log('1. 一回だけの返事 (GetStatus): 失敗 ' + e + ' (' + ms(t) + ')'); }
+}
+async function stream(n, label, headers, limit) {
+  const t = performance.now(), c = new AbortController(); const timer = setTimeout(() => c.abort(), limit);
+  let head = '-', first = '-', bytes = 0, chunks = 0;
+  try { const r = await fetch(S + 'Subscribe', {method: 'POST', headers, body: headers['content-type'].includes('text') ? 'AAAAAAA=' : empty, signal: c.signal});
+    head = ms(t); const rd = r.body.getReader();
+    for (;;) { const {done, value} = await rd.read(); if (done) break; if (!chunks) first = ms(t); chunks++; bytes += value.length; }
+  } catch (e) {}
+  clearTimeout(timer);
+  log(n + '. ' + label + ': ヘッダーまで ' + head + ', 最初のデータまで ' + first + ', ' + (limit / 1000) + ' 秒で ' + chunks + ' 回 / ' + bytes + ' バイト');
+}
+function xhr() { return new Promise(res => {
+  const t = performance.now(), x = new XMLHttpRequest(); let first = '-', n = 0, head = '-';
+  x.open('POST', S + 'Subscribe'); for (const k in H) x.setRequestHeader(k, H[k]);
+  x.overrideMimeType('text/plain; charset=x-user-defined');
+  x.onreadystatechange = () => { if (x.readyState === 2 && head === '-') head = ms(t); };
+  x.onprogress = () => { if (!n) first = ms(t); n++; };
+  setTimeout(() => { const len = (x.responseText || '').length; x.abort();
+    log('4. 流れ続ける返事 (アプリと同じ XHR): ヘッダーまで ' + head + ', 最初のデータまで ' + first + ', 5 秒で ' + n + ' 回 / ' + len + ' バイト'); res(); }, 5000);
+  x.send(empty); }); }
+const appBody = new Uint8Array(23); appBody[4] = 18; appBody[5] = 0x09; appBody[14] = 0x11;
+const AH = Object.assign({'x-user-agent': 'grpc-web-dart/5.2.1'}, H);
+async function many() {
+  const ts = []; let bad = 0;
+  for (let i = 0; i < 30; i++) { const t = performance.now();
+    try { const r = await fetch(S + 'GetStatus', {method: 'POST', headers: H, body: empty}); await r.arrayBuffer(); ts.push(performance.now() - t); } catch (e) { bad++; } }
+  ts.sort((x, y) => x - y);
+  log('A. GetStatus を続けて 30 回: 成功 ' + ts.length + ', 失敗 ' + bad + ', 中央 ' + ts[ts.length >> 1].toFixed(0) + ' ms, 最大 ' + ts[ts.length - 1].toFixed(0) + ' ms');
+}
+function timeline(n, label, body, headers, secs) { return new Promise(res => {
+  const t = performance.now(), x = new XMLHttpRequest(); const marks = []; let head = '-';
+  x.open('POST', S + 'Subscribe'); for (const k in headers) x.setRequestHeader(k, headers[k]);
+  x.overrideMimeType('text/plain; charset=x-user-defined');
+  x.onreadystatechange = () => { if (x.readyState === 2 && head === '-') head = ms(t); };
+  x.onprogress = () => marks.push([(performance.now() - t) / 1000, (x.responseText || '').length]);
+  setTimeout(() => { x.abort();
+    log(n + '. ' + label + ': ヘッダーまで ' + head + ', ' + secs + ' 秒でデータ到着 ' + marks.length + ' 回');
+    const pick = marks.length <= 14 ? marks : marks.slice(0, 7).concat(marks.slice(-7));
+    log('   到着時刻(秒):累計バイト  ' + pick.map(m => m[0].toFixed(2) + ':' + m[1]).join('  ')); res(); }, secs * 1000);
+  x.send(body); }); }
+async function polled(secs) {
+  const id = 'diag-' + Date.now().toString(36) + Math.random().toString(36).slice(2), PH = Object.assign({'x-stream-poll': id}, H);
+  const t = performance.now(); let polls = 0, bytes = 0, withData = 0, bad = 0, slow = 0, last = '';
+  while (performance.now() - t < secs * 1000) { const t1 = performance.now();
+    try { const r = await fetch(S + 'Subscribe', {method: 'POST', headers: PH, body: empty}); const b = new Uint8Array(await r.arrayBuffer());
+      polls++; bytes += b.length; if (b.length > 40) withData++; slow = Math.max(slow, performance.now() - t1);
+      last = new TextDecoder().decode(b.slice(-40)).replace(/[^\x20-\x7e]/g, ' ').trim(); }
+    catch (e) { bad++; await new Promise(r => setTimeout(r, 200)); } }
+  log('P. 短い返事の繰り返し (新方式) ' + secs + ' 秒: ' + polls + ' 回成功, 失敗 ' + bad + ', データあり ' + withData + ' 回, 合計 ' + bytes + ' バイト, 最長 ' + slow.toFixed(0) + ' ms');
+  log('   最後の返事の末尾: ' + last);
+}
+(async () => {
+  log('アドレス: ' + location.href); log('');
+  await many();
+  await timeline('B', '流れ続ける返事 (旧方式)', appBody, AH, 8);
+  await polled(8);
+  log(''); log('テスト終了');
+})();
+</script></body></html>

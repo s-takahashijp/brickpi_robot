@@ -1,0 +1,45 @@
+name: brickpi_nav_app
+description: "Operator's web app for the BrickPi home robot (Flutter, gRPC-Web)."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Material widgets (since Flutter 3.47 they live in this package, not in the SDK).
+  material_ui: ^1.14.0
+  # gRPC-Web client (GrpcWebClientChannel.xhr) and the runtime of the generated code.
+  grpc: ^5.2.1
+  protobuf: ^6.1.0
+  # Int64 fields of the generated messages (sizes, timestamps).
+  fixnum: ^1.1.1
+  # Browser APIs (sessionStorage) for the "?api=" override.
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Virtual time for the tests of timers (drive rate, reconnect back-off, the simulated robot).
+  fake_async: ^1.3.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    # The licence of the bundled font travels with every build.
+    - assets/fonts/OFL.txt
+  fonts:
+    # Noto Sans JP (SIL OFL 1.1, see assets/fonts/OFL.txt), registered under the name "Roboto"
+    # on purpose. "Roboto" is the family the web engine falls back to for every text, and when
+    # the app does not ship a family of that name the engine downloads one from
+    # fonts.gstatic.com. With this entry all text, Japanese included, is drawn with the bundled
+    # font and nothing is fetched from the internet. See README.md, "Without internet".
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/NotoSansJP-Regular.otf
+          weight: 400
+        - asset: assets/fonts/NotoSansJP-Bold.otf
+          weight: 700

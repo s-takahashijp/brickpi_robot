@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===== Materials ===== -->
+  <material name="lego_white"><color rgba="0.93 0.93 0.91 1.0"/></material>
+  <material name="lego_light_gray"><color rgba="0.63 0.65 0.66 1.0"/></material>
+  <material name="lego_dark_gray"><color rgba="0.35 0.37 0.39 1.0"/></material>
+  <material name="lego_black"><color rgba="0.05 0.05 0.05 1.0"/></material>
+  <material name="lego_orange"><color rgba="0.97 0.55 0.10 1.0"/></material>
+  <material name="hokuyo_black"><color rgba="0.10 0.10 0.12 1.0"/></material>
+  <material name="hokuyo_window"><color rgba="0.20 0.20 0.25 0.8"/></material>
+  <material name="pcb_green"><color rgba="0.10 0.45 0.20 1.0"/></material>
+  <material name="acrylic_clear"><color rgba="0.80 0.90 1.00 0.35"/></material>
+  <material name="pcb_blue"><color rgba="0.10 0.25 0.55 1.0"/></material>
+  <material name="standoff_brass"><color rgba="0.80 0.65 0.30 1.0"/></material>
+  <material name="hub_white"><color rgba="0.92 0.92 0.90 1.0"/></material>
+
+  <!-- ===== Inertia helpers ===== -->
+  <!-- Solid box of size x, y, z (m) and mass m (kg) -->
+  <xacro:macro name="inertial_box" params="m x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m/12.0*(y*y+z*z)}" ixy="0" ixz="0"
+               iyy="${m/12.0*(x*x+z*z)}" iyz="0"
+               izz="${m/12.0*(x*x+y*y)}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Solid cylinder, axis along local Z, radius r, length l -->
+  <xacro:macro name="inertial_cylinder" params="m r l *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m/12.0*(3*r*r+l*l)}" ixy="0" ixz="0"
+               iyy="${m/12.0*(3*r*r+l*l)}" iyz="0"
+               izz="${m/2.0*r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="inertial_sphere" params="m r *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${2.0/5.0*m*r*r}" ixy="0" ixz="0"
+               iyy="${2.0/5.0*m*r*r}" iyz="0"
+               izz="${2.0/5.0*m*r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+</robot>

@@ -1,0 +1,17 @@
+[Unit]
+Description=BrickPi robot programs (motors, lidars, IMU, odometry, Zenoh router)
+After=network.target
+
+[Service]
+User=@USER@
+EnvironmentFile=-/etc/brickpi/robot.conf
+ExecStartPre=+/usr/local/sbin/brickpi-usb-reset
+ExecStart=@LIB@/start_robot.sh auto_recover:=true
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStartSec=120
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

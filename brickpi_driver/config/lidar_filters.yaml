@@ -1,0 +1,25 @@
+# Sectors [rad] in which each lidar sees the robot itself (posts, cables), measured 2026-12-29 with a
+# margin of 2-3 deg. The points there are removed; the other lidar covers these directions.
+# Measure again after moving cables or lidars.
+lidar_filter_front:
+  ros__parameters:
+    filter1:
+      name: own_body_left
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params: {lower_angle: 2.007, upper_angle: 2.374}      # 115 .. 136 deg (2026-12-30: a cable showed from 119)
+    filter2:
+      name: own_cable_right
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params: {lower_angle: -2.374, upper_angle: -2.077}    # -136 .. -119 deg, a cable that swings into view
+                                                            # (2026-12-30: it reached the edge at -135 while turning)
+lidar_filter_rear:
+  ros__parameters:
+    filter1:
+      name: own_body_left
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params: {lower_angle: 1.972, upper_angle: 2.374}      # 113 .. 136 deg (2026-12-30: flicker at 117 while turning)
+    filter2:
+      name: own_body_right
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params: {lower_angle: -2.374, upper_angle: -1.693}    # -136 .. -97 deg (2026-12-30: after the lidar power
+                                                            # was plugged in again a cable showed at -104 .. -100)

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <!--
+    The app is served from the root of the navigation server. To serve it from a sub-path, build
+    with: flutter build web --base-href /sub/path/
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ロボットの操作画面">
+  <meta name="theme-color" content="#1565C0">
+
+  <!-- Opened from the home screen of a phone -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="brickpi_navigation2">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>brickpi_navigation2</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Everything on this page comes from this server: no fonts, scripts or styles from elsewhere. -->
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #f9f9ff;
+      /* Dragging the joystick or the map must not scroll or "pull to refresh" the page. */
+      overscroll-behavior: none;
+    }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      font: 16px sans-serif;
+      color: #44474e;
+    }
+    #loading .spinner {
+      width: 36px;
+      height: 36px;
+      border: 4px solid #d6e3ff;
+      border-top-color: #1565c0;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>読み込んでいます…</div>
+  </div>
+  <noscript>この画面を使うには、ブラウザーの JavaScript を有効にしてください。</noscript>
+  <script>
+    // Flutter announces its first drawn frame; the loading sign goes away then.
+    window.addEventListener('flutter-first-frame', function () {
+      var loading = document.getElementById('loading');
+      if (loading) loading.remove();
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+# ros2_control controllers for the BrickPi LEGO robot (brickpi_driver motor plugin).
+# Joints are left_wheel_joint / right_wheel_joint; the BrickPi3 ports (PORT_C / PORT_B) are set in the
+# URDF (launch arguments left_port / right_port), not here.
+controller_manager:
+  ros__parameters:
+    update_rate: 20   # Hz; the BrickPi3 SPI link is slow, keep this modest
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ["right_wheel_joint"]
+
+    # from BrickPi_Navigation.io (1 LDU = 0.4 mm)
+    wheel_separation: 0.1496
+    wheel_radius: 0.028
+    wheel_separation_multiplier: 1.0
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    enable_odom_tf: true          # ekf_controllers.yaml turns this off when the EKF publishes odom->base_footprint
+    open_loop: false
+    position_feedback: true
+    publish_rate: 20.0
+    pose_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.01]
+    twist_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.01]
+
+    cmd_vel_timeout: 0.5
+    use_stamped_vel: false        # Humble/Iron: geometry_msgs/Twist on /cmd_vel. Jazzy+: remove this line (TwistStamped)
+
+    # NXT motor: ~120 rpm no load -> ~0.35 m/s with 56 mm tires; keep margins
+    linear.x.has_velocity_limits: true
+    linear.x.has_acceleration_limits: true
+    linear.x.max_velocity: 0.25
+    linear.x.min_velocity: -0.25
+    linear.x.max_acceleration: 0.2   # gentle start, less wheel slip
+    linear.x.min_acceleration: -0.8
+    angular.z.has_velocity_limits: true
+    angular.z.has_acceleration_limits: true
+    angular.z.max_velocity: 2.0
+    angular.z.min_velocity: -2.0
+    angular.z.max_acceleration: 3.0
+    angular.z.min_acceleration: -3.0

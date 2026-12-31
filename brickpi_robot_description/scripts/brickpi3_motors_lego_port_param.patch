@@ -1,0 +1,37 @@
+diff --git a/brickpi3_motors/src/brickpi3_motors.cpp b/brickpi3_motors/src/brickpi3_motors.cpp
+index 9ca177d..0671b28 100644
+--- a/brickpi3_motors/src/brickpi3_motors.cpp
++++ b/brickpi3_motors/src/brickpi3_motors.cpp
+@@ -96,21 +96,29 @@ hardware_interface::CallbackReturn BrickPi3MotorsHardware::on_init(
+   // Map the hardware command interface onto lego port numbers
+   // Also set gear_ratio
+   const std::string gear_ratio_str = std::string("gear_ratio");
++  const std::string lego_port_str = std::string("lego_port");
+   for (auto i = 0u; i < info.joints.size(); i++)
+   {
+-    std::map<std::string, int>::iterator pos = lego_port_map.find(info.joints[i].name);
++    auto parameters = info.joints[i].parameters;
++    // The BrickPi3 port is taken from the joint parameter "lego_port" if present
++    // (so the joint can keep a descriptive name such as left_wheel_joint),
++    // otherwise from the joint name itself (PORT_A .. PORT_D) as before.
++    std::string port_name = info.joints[i].name;
++    auto port_param = parameters.find(lego_port_str);
++    if (port_param != parameters.end())
++      port_name = port_param->second;
++    std::map<std::string, int>::iterator pos = lego_port_map.find(port_name);
+     if (pos != lego_port_map.end())
+       hw_lego_ports_[i] = pos->second;
+     else
+     {
+       RCLCPP_FATAL(
+         rclcpp::get_logger("BrickPi3MotorsHardware"),
+-        "Unknown lego port '%s'", info.joints[i].name.c_str());
++        "Unknown lego port '%s' for joint '%s'", port_name.c_str(), info.joints[i].name.c_str());
+       return hardware_interface::CallbackReturn::ERROR;
+     }
+ 
+     float gear_ratio = 1.0;
+-    auto parameters = info.joints[i].parameters;
+     auto gear_param = parameters.find(gear_ratio_str);
+     if (gear_param != parameters.end())
+       gear_ratio = std::stod(gear_param->second);

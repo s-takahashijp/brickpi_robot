@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from brickpi_navigation2.service import main
+
+main()

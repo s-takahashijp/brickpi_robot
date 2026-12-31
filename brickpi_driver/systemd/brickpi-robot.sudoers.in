@@ -1,0 +1,2 @@
+# Lets the robot's user start and stop the robot programs without a password (nothing else).
+@USER@ ALL=(root) NOPASSWD: /usr/bin/systemctl start brickpi-robot.service, /usr/bin/systemctl stop brickpi-robot.service, /usr/bin/systemctl restart brickpi-robot.service

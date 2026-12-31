@@ -1,0 +1,10 @@
+# Kinematic parameters of the LEGO chassis, for diff-drive controllers / odometry.
+# Values derived from BrickPi_Navigation.io (1 LDU = 0.4 mm).
+wheel_radius: 0.028        # m, Tire 56 x 26 balloon
+wheel_separation: 0.1496   # m, centre-to-centre
+base_frame_id: base_footprint
+odom_frame_id: odom
+left_wheel_joint: left_wheel_joint   # BrickPi3 PORT_C
+right_wheel_joint: right_wheel_joint # BrickPi3 PORT_B
+# NXT motor encoder: 360 counts per output-shaft revolution (1 deg resolution)
+encoder_counts_per_rev: 360

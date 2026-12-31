@@ -1,0 +1,130 @@
+<?xml version="1.0"?>
+<!--
+  BrickPi LEGO differential-drive robot
+    - LEGO NXT chassis (2 drive wheels + rear caster), from BrickPi_Navigation.io
+    - 2 x Hokuyo UST-20LX (front-facing and rear-facing, 270 deg each -> 360 deg coverage)
+    - 2-storey acrylic electronics tower (8xAA battery box / RPi + BrickPi3 + Ethernet hub)
+    - cable harness (NXT motor cables, lidar Ethernet, hub-RPi, battery power)
+
+  Usage:
+    xacro brickpi_robot.urdf.xacro                 -> RViz / robot_state_publisher
+    xacro brickpi_robot.urdf.xacro gazebo:=true    -> adds gz lidar sensors
+
+  Frames (REP-103, REP-105): base_footprint (ground) -> base_link -> ...
+  Forward (+x) is the drive-wheel end; the caster is at the rear (-x).
+-->
+<robot name="brickpi_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="gazebo" default="false"/>
+  <!-- BrickPi3 motor ports of left_wheel_joint / right_wheel_joint (ros2_control "lego_port" parameter) -->
+  <xacro:arg name="motor_device" default="/dev/ttyAMA0"/>   <!-- serial port of the motor board -->
+  <xacro:arg name="left_port" default="PORT_C"/>
+  <xacro:arg name="right_port" default="PORT_B"/>
+  <xacro:arg name="ros2_control" default="false"/>   <!-- add the BrickPi3 ros2_control block -->
+  <xacro:arg name="use_meshes" default="true"/>   <!-- LEGO meshes from Studio; false = box/cylinder primitives -->
+  <!-- Where the meshes are fetched from. Default: this package on the machine running RViz.
+       To serve them from the robot instead:  mesh_base:=http://<robot-ip>:8000  (see robot.launch.py serve_meshes) -->
+  <xacro:arg name="mesh_base" default="package://brickpi_robot_description/meshes"/>
+  <xacro:property name="mesh_base" value="$(arg mesh_base)"/>
+
+  <xacro:include filename="$(find brickpi_robot_description)/urdf/common.xacro"/>
+  <xacro:include filename="$(find brickpi_robot_description)/urdf/lego_base.xacro"/>
+  <xacro:include filename="$(find brickpi_robot_description)/urdf/hokuyo_ust20lx.xacro"/>
+  <xacro:include filename="$(find brickpi_robot_description)/urdf/brickpi_base.xacro"/>
+  <xacro:include filename="$(find brickpi_robot_description)/urdf/cables.xacro"/>
+  <xacro:include filename="$(find brickpi_robot_description)/urdf/brickpi3_ros2_control.xacro"/>
+
+  <!-- ===== Mounting layout on the deck (edit here) ===== -->
+  <!-- deck_top (0.072 m) and deck_x_offset (-0.060 m) come from lego_base.xacro -->
+  <xacro:property name="mount_top"      value="${deck_top}"/>       <!-- lidars sit directly on the deck -->
+
+  <xacro:property name="front_lidar_x"  value="0.020"/>   <!-- centre-to-centre 160 mm, symmetric about the deck centre -->
+  <xacro:property name="rear_lidar_x"   value="-0.140"/>
+  <xacro:property name="lidar_y"        value="0.0"/>
+
+  <!-- electronics tower between the two lidars (110 mm free between the housings) -->
+  <xacro:property name="tower_x"        value="${deck_x_offset}"/>
+  <xacro:property name="tower_y"        value="0.0"/>
+
+  <!-- IMU (RT-USB-9AXIS-00), component side up, so its Z axis points up and a left turn is positive (checked
+       against the lidars). Its accelerometer Z nevertheless reads about -1 g at rest: do not use it for tilt.
+       Height above ground: measured.
+       PROVISIONAL, not measured yet: imu_x, imu_y and imu_yaw (direction of the sensor's X axis on the robot,
+       0 = forward, pi/2 = left). They do not affect the turn rate, only tilt and linear acceleration. -->
+  <xacro:property name="imu_x"          value="${tower_x}"/>
+  <xacro:property name="imu_y"          value="0.0"/>
+  <xacro:property name="imu_z"          value="0.235"/>
+  <xacro:property name="imu_yaw"        value="0.0"/>
+
+  <!-- ===== Chassis ===== -->
+  <xacro:lego_base use_meshes="$(arg use_meshes)"/>
+
+  <!-- ===== BrickPi3 motors via ros2_control (ros2_control:=true) ===== -->
+  <xacro:if value="$(arg ros2_control)">
+    <xacro:brickpi3_ros2_control device="$(arg motor_device)" left_port="$(arg left_port)" right_port="$(arg right_port)"/>
+  </xacro:if>
+
+  <!-- ===== Electronics tower (2 storeys of acrylic on 50 mm hex standoffs); battery = 8 x AA, 4 cells x 2 tiers ===== -->
+  <xacro:brickpi_tower parent="base_link" mesh_base="${mesh_base}"
+                       plate_x="0.110" plate_y="0.100" plate_t="0.002" standoff_h="0.050"
+                       battery_x="0.058" battery_y="0.062" battery_z="0.032"
+                       rpi_x="0.085" rpi_y="0.056" rpi_z="0.032" rpi_offset_y="0.016"
+                       hub_x="0.055" hub_y="0.038" hub_z="0.016" hub_offset_y="-0.028">
+    <origin xyz="${tower_x} ${tower_y} ${deck_top}" rpy="0 0 0"/>
+  </xacro:brickpi_tower>
+
+  <!-- ===== Cable harness (visual only, meshes only) ===== -->
+  <xacro:if value="$(arg use_meshes)">
+    <xacro:cable_harness parent="base_link" mesh_base="${mesh_base}"/>
+  </xacro:if>
+
+  <!-- ===== Lidars ===== -->
+  <xacro:hokuyo_ust20lx name="front_laser" parent="base_link"
+                        gazebo="$(arg gazebo)" topic="scan_front" use_mesh="$(arg use_meshes)" mesh_base="${mesh_base}">
+    <origin xyz="${front_lidar_x} ${lidar_y} ${mount_top}" rpy="0 0 0"/>
+  </xacro:hokuyo_ust20lx>
+
+  <xacro:hokuyo_ust20lx name="rear_laser" parent="base_link"
+                        gazebo="$(arg gazebo)" topic="scan_rear" use_mesh="$(arg use_meshes)" mesh_base="${mesh_base}">
+    <origin xyz="${rear_lidar_x} ${lidar_y} ${mount_top}" rpy="0 0 ${pi}"/>
+  </xacro:hokuyo_ust20lx>
+
+  <!-- ===== IMU ===== -->
+  <link name="imu_link">
+    <visual>
+      <geometry><box size="0.02 0.02 0.005"/></geometry>   <!-- marker only, not the real size -->
+      <material name="imu_marker"><color rgba="0.9 0.5 0.1 1"/></material>
+    </visual>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child  link="imu_link"/>
+    <origin xyz="${imu_x} ${imu_y} ${imu_z}" rpy="0 0 ${imu_yaw}"/>
+  </joint>
+
+  <!-- ===== Gazebo (gz-sim) diff drive, only with gazebo:=true ===== -->
+  <xacro:if value="$(arg gazebo)">
+    <gazebo>
+      <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>${wheel_separation}</wheel_separation>
+        <wheel_radius>${wheel_radius}</wheel_radius>
+        <odom_publish_frequency>50</odom_publish_frequency>
+        <topic>cmd_vel</topic>
+        <odom_topic>odom</odom_topic>
+        <frame_id>odom</frame_id>
+        <child_frame_id>base_footprint</child_frame_id>
+        <max_linear_acceleration>1.0</max_linear_acceleration>
+      </plugin>
+      <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"/>
+      <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+        <render_engine>ogre2</render_engine>
+      </plugin>
+    </gazebo>
+    <gazebo reference="left_wheel_link"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+    <gazebo reference="right_wheel_link"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+    <gazebo reference="caster_wheel_link"><mu1>0.1</mu1><mu2>0.1</mu2></gazebo>
+  </xacro:if>
+
+</robot>

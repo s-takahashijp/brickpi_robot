@@ -1,0 +1,7 @@
+<library path="brickpi_motors_hardware">
+  <class name="brickpi_driver/BrickPiMotorsHardware"
+         type="brickpi_motors::BrickPiMotorsHardware"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>NXT motors on the original BrickPi / BrickPi+ (UART, not BrickPi3).</description>
+  </class>
+</library>
